@@ -16,33 +16,38 @@ static void clamp_abs(double* value, double limit) {
     }
 }
 
-static void cs_quaternion_error(const double q_des[4],
-                                const double q_cur[4],
-                                double error_out[3]) {
+static int finite_quaternion(const double quaternion[4]) {
+    double norm_squared = 0.0;
+    for (int index = 0; index < 4; ++index) {
+        if (!isfinite(quaternion[index])) {
+            return 0;
+        }
+        norm_squared += quaternion[index] * quaternion[index];
+    }
+    return isfinite(norm_squared) && norm_squared > 1e-14;
+}
+
+static int cs_quaternion_error(const double q_des[4],
+                               const double q_cur[4],
+                               double error_out[3]) {
+    if (!finite_quaternion(q_des) || !finite_quaternion(q_cur)) {
+        return 0;
+    }
+
     double q_des_n[4] = {q_des[0], q_des[1], q_des[2], q_des[3]};
     double q_cur_n[4] = {q_cur[0], q_cur[1], q_cur[2], q_cur[3]};
     quaternion_normalize(q_des_n);
     quaternion_normalize(q_cur_n);
 
-    double q_cur_inv[4];
-    if (!quaternion_inverse(q_cur_n, q_cur_inv)) {
-        error_out[0] = error_out[1] = error_out[2] = 0.0;
-        return;
-    }
-
     double q_err[4];
-    quaternion_multiply(q_des_n, q_cur_inv, q_err);
-
-    if (q_err[0] < 0.0) {
-        q_err[0] = -q_err[0];
-        q_err[1] = -q_err[1];
-        q_err[2] = -q_err[2];
-        q_err[3] = -q_err[3];
+    if (!quaternion_relative(q_cur_n, q_des_n, q_err)) {
+        return 0;
     }
 
     error_out[0] = 2.0 * q_err[1];
     error_out[1] = 2.0 * q_err[2];
     error_out[2] = 2.0 * q_err[3];
+    return 1;
 }
 
 void cs_pid_init(cs_pid_controller_t* pid, const cs_pid_gains_t* gains) {
@@ -68,29 +73,57 @@ double cs_pid_update(cs_pid_controller_t* pid,
                      double error,
                      double error_rate,
                      double dt) {
-    if (!pid || dt <= 0.0) {
-        return 0.0;
+    double output = 0.0;
+    (void)cs_pid_update_checked(pid, error, error_rate, dt, &output);
+    return output;
+}
+
+int cs_pid_update_checked(cs_pid_controller_t* pid,
+                          double error,
+                          double error_rate,
+                          double dt,
+                          double* output) {
+    if (output == NULL) {
+        return 0;
+    }
+    *output = 0.0;
+    if (pid == NULL || !isfinite(error) || !isfinite(error_rate) ||
+        !isfinite(dt) || dt <= 0.0) {
+        return 0;
     }
 
     const cs_pid_gains_t* g = &pid->gains;
     cs_pid_state_t* s = &pid->state;
+    if (!isfinite(g->kp) || !isfinite(g->ki) || !isfinite(g->kd) ||
+        !isfinite(g->integrator_limit) || !isfinite(g->output_limit) ||
+        !isfinite(s->integrator) || !isfinite(s->prev_error)) {
+        return 0;
+    }
 
-    double output = 0.0;
+    double next_output = 0.0;
+    double next_integrator = s->integrator + g->ki * error * dt;
+    if (!isfinite(next_integrator)) {
+        return 0;
+    }
 
-    output += g->kp * error;
+    next_output += g->kp * error;
 
-    s->integrator += g->ki * error * dt;
-    clamp_abs(&s->integrator, g->integrator_limit);
-    output += s->integrator;
+    clamp_abs(&next_integrator, g->integrator_limit);
+    next_output += next_integrator;
 
     double d_term = g->kd * error_rate;
-    output += d_term;
+    next_output += d_term;
+    if (!isfinite(next_output)) {
+        return 0;
+    }
 
-    clamp_abs(&output, g->output_limit);
+    clamp_abs(&next_output, g->output_limit);
 
+    s->integrator = next_integrator;
     s->prev_error = error;
     s->has_prev = 1;
-    return output;
+    *output = next_output;
+    return 1;
 }
 
 void cs_attitude_pid_init(cs_attitude_pid_t* ctrl,
@@ -119,19 +152,45 @@ void cs_attitude_pid_update(cs_attitude_pid_t* ctrl,
                             const cs_state_t* state,
                             double dt,
                             cs_actuator_command_t* out_cmd) {
-    if (!ctrl || !setpoint || !state || !out_cmd || dt <= 0.0) {
-        return;
+    (void)cs_attitude_pid_update_checked(ctrl, setpoint, state, dt, out_cmd);
+}
+
+int cs_attitude_pid_update_checked(cs_attitude_pid_t* ctrl,
+                                   const cs_attitude_setpoint_t* setpoint,
+                                   const cs_state_t* state,
+                                   double dt,
+                                   cs_actuator_command_t* out_cmd) {
+    if (out_cmd == NULL) {
+        return 0;
+    }
+    memset(out_cmd, 0, sizeof(*out_cmd));
+    if (ctrl == NULL || setpoint == NULL || state == NULL ||
+        !isfinite(dt) || dt <= 0.0 || !isfinite(ctrl->rate_weight)) {
+        return 0;
     }
 
     double attitude_error[3];
-    cs_quaternion_error(setpoint->quaternion, state->quaternion, attitude_error);
-
-    for (int i = 0; i < 3; ++i) {
-        double rate_error = setpoint->angular_rate[i] - state->angular_rate[i];
-        rate_error *= ctrl->rate_weight;
-        out_cmd->body_torque[i] =
-            cs_pid_update(&ctrl->axes[i], attitude_error[i], rate_error, dt);
+    if (!cs_quaternion_error(setpoint->quaternion, state->quaternion, attitude_error)) {
+        return 0;
     }
 
-    out_cmd->collective_thrust = 0.0;
+    cs_pid_controller_t next_axes[3];
+    memcpy(next_axes, ctrl->axes, sizeof(next_axes));
+    double next_torque[3];
+
+    for (int i = 0; i < 3; ++i) {
+        if (!isfinite(setpoint->angular_rate[i]) || !isfinite(state->angular_rate[i])) {
+            return 0;
+        }
+        double rate_error = setpoint->angular_rate[i] - state->angular_rate[i];
+        rate_error *= ctrl->rate_weight;
+        if (!cs_pid_update_checked(&next_axes[i], attitude_error[i], rate_error, dt,
+                                   &next_torque[i])) {
+            return 0;
+        }
+    }
+
+    memcpy(ctrl->axes, next_axes, sizeof(next_axes));
+    memcpy(out_cmd->body_torque, next_torque, sizeof(next_torque));
+    return 1;
 }

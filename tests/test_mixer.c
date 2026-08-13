@@ -101,6 +101,18 @@ int main(void) {
     assert(rc == 0);
     verify_match(&mixer, &yaw_cmd, omega);
 
+    yaw_cmd.collective_thrust = NAN;
+    omega[0] = 99.0;
+    assert(cs_mixer_mix(&mixer, &yaw_cmd, omega) == -2);
+    for (int i = 0; i < 4; ++i) {
+        assert(omega[i] == 0.0);
+    }
+
+    build_plus_quad(rotors);
+    rotors[2].direction = 0.0;
+    assert(cs_mixer_init(&mixer, rotors, 4) == -2);
+    assert(mixer.rotor_count == 0);
+
     printf("PASS: mixer basic tests\n");
     return 0;
 }

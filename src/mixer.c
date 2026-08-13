@@ -7,6 +7,10 @@ static double vec_norm(const double v[3]) {
     return sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
 
+static int finite_vector(const double values[3]) {
+    return isfinite(values[0]) && isfinite(values[1]) && isfinite(values[2]);
+}
+
 static void vec_cross(const double a[3], const double b[3], double out[3]) {
     out[0] = a[1] * b[2] - a[2] * b[1];
     out[1] = a[2] * b[0] - a[0] * b[2];
@@ -79,8 +83,17 @@ int cs_mixer_init(cs_mixer_t* mixer,
 
     for (size_t i = 0; i < rotor_count; ++i) {
         cs_rotor_config_t* rotor = &mixer->rotors[i];
+        if (!finite_vector(rotor->position) || !finite_vector(rotor->axis) ||
+            !isfinite(rotor->direction) || !isfinite(rotor->thrust_coeff) ||
+            !isfinite(rotor->torque_coeff) ||
+            (rotor->direction != -1.0 && rotor->direction != 1.0) ||
+            rotor->thrust_coeff <= 0.0 || rotor->torque_coeff < 0.0) {
+            memset(mixer, 0, sizeof(*mixer));
+            return -2;
+        }
         double axis_norm = vec_norm(rotor->axis);
         if (axis_norm < 1e-9) {
+            memset(mixer, 0, sizeof(*mixer));
             return -2;
         }
         double axis_unit[3] = {
@@ -125,6 +138,7 @@ int cs_mixer_init(cs_mixer_t* mixer,
 
     double BBT_inv[4][4];
     if (!invert_4x4(BBT, BBT_inv)) {
+        memset(mixer, 0, sizeof(*mixer));
         return -3;
     }
 
@@ -147,6 +161,14 @@ int cs_mixer_mix(const cs_mixer_t* mixer,
     if (!mixer || !command || !omega_out) {
         return -1;
     }
+    for (size_t i = 0; i < mixer->rotor_count && i < CS_MAX_ROTORS; ++i) {
+        omega_out[i] = 0.0;
+    }
+    if (mixer->rotor_count == 0 || mixer->rotor_count > CS_MAX_ROTORS ||
+        !finite_vector(command->body_torque) ||
+        !isfinite(command->collective_thrust)) {
+        return -2;
+    }
     double wrench[4] = {
         command->body_torque[0],
         command->body_torque[1],
@@ -158,6 +180,12 @@ int cs_mixer_mix(const cs_mixer_t* mixer,
         double omega_sq = 0.0;
         for (int r = 0; r < 4; ++r) {
             omega_sq += mixer->pseudo[i][r] * wrench[r];
+        }
+        if (!isfinite(omega_sq)) {
+            for (size_t index = 0; index < mixer->rotor_count; ++index) {
+                omega_out[index] = 0.0;
+            }
+            return -2;
         }
         if (omega_sq < 0.0) {
             omega_sq = 0.0;

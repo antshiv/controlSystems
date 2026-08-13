@@ -27,6 +27,7 @@ set(CS_SOURCES
     src/robust_control.c
     src/utils.c
     src/mixer.c
+    src/validation.c
 )
 
 add_library(control_systems STATIC ${CS_SOURCES})
@@ -50,4 +51,8 @@ if(CS_BUILD_TESTS)
     add_executable(test_mixer tests/test_mixer.c)
     target_link_libraries(test_mixer PRIVATE control_systems m)
     add_test(NAME test_mixer COMMAND test_mixer)
+
+    add_executable(test_control_validation tests/test_control_validation.c)
+    target_link_libraries(test_control_validation PRIVATE control_systems m)
+    add_test(NAME test_control_validation COMMAND test_control_validation)
 endif()

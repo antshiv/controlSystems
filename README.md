@@ -67,3 +67,21 @@ The same pattern should be followed when integrating the state estimation or dyn
 
 ## Contributing
 Feel free to contribute by creating a pull request or opening an issue.
+# Hardware-backed validation
+
+The controller and mixer expose checked boundaries that reject non-finite state,
+invalid quaternions, malformed rotor geometry, and invalid time steps without
+partially mutating controller state or leaving stale actuator output.
+
+`control_validation_run()` is a deterministic, heap-free fixture shared by CTest
+and Zephyr. Run it on the W530-connected nRF5340 from the primary laptop:
+
+```bash
+./scripts/validate_zephyr_remote.sh
+```
+
+The script synchronizes source to a temporary W530 directory, builds, flashes,
+captures the stable J-Link serial interface, and requires `CONTROL_VALIDATION PASS`.
+The validation application reserves an 8 KB main stack; the mixer fixture's
+allocation and inversion matrices exceeded Zephyr's earlier 2 KB test stack and
+caused a reset before any result could be reported.

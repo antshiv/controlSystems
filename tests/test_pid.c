@@ -41,6 +41,22 @@ int main(void) {
     double expected_yaw = gains[2].kd * (-state.angular_rate[2]);
     assert(nearly_equal(cmd.body_torque[2], expected_yaw, 1e-6));
 
-    printf("PASS: attitude PID basic test\n");
+    const cs_pid_state_t state_before = controller.axes[0].state;
+    cmd.body_torque[0] = 99.0;
+    state.quaternion[0] = 0.0;
+    assert(!cs_attitude_pid_update_checked(&controller, &setpoint, &state, 0.01, &cmd));
+    assert(cmd.body_torque[0] == 0.0);
+    assert(cmd.body_torque[1] == 0.0);
+    assert(cmd.body_torque[2] == 0.0);
+    assert(cmd.collective_thrust == 0.0);
+    assert(controller.axes[0].state.integrator == state_before.integrator);
+    assert(controller.axes[0].state.prev_error == state_before.prev_error);
+
+    state.quaternion[0] = 1.0;
+    state.angular_rate[1] = NAN;
+    assert(!cs_attitude_pid_update_checked(&controller, &setpoint, &state, 0.01, &cmd));
+    assert(cmd.body_torque[0] == 0.0);
+
+    printf("PASS: attitude PID contracts\n");
     return 0;
 }
