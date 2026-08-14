@@ -1,0 +1,19 @@
+<!-- TITLE: Control Architecture -->
+<!-- DESCRIPTION: Ownership from state estimates and setpoints through PID, wrench allocation, and actuator integration. -->
+<!-- NAV: architecture -->
+<p class="eyebrow">A controller is one layer in the aircraft</p>
+<h1>The library requests forces. Integration decides how hardware applies them.</h1>
+<p class="lead">Control code receives a trusted state estimate and target. It does not read an IMU, schedule an RTOS task, emit DShot, or decide aircraft safety policy.</p>
+<table>
+  <thead><tr><th>Layer</th><th>Input</th><th>Output</th><th>Owner</th></tr></thead>
+  <tbody>
+    <tr><td>State estimation</td><td>Calibrated timestamped measurements</td><td>Quaternion and angular rate</td><td>stateEstimation / INS</td></tr>
+    <tr><td>Attitude PID</td><td>Estimated and desired attitude/rates</td><td>Requested body torque</td><td>controlSystems</td></tr>
+    <tr><td>Mixer</td><td>Body torque and collective thrust</td><td>Rotor angular speeds</td><td>controlSystems</td></tr>
+    <tr><td>Actuator integration</td><td>Bounded rotor command</td><td>ESC protocol and measured response</td><td>Flight-controller repository</td></tr>
+  </tbody>
+</table>
+<h2>The current PID equation</h2>
+<pre><code>I[k] = clamp(I[k-1] + Ki * error[k] * dt)
+u[k] = clamp(Kp * error[k] + I[k] + Kd * error_rate[k])</code></pre>
+<p>The caller supplies <code>error_rate</code>. The stored previous error is diagnostic state, not an internally differentiated signal. This distinction matters when body-rate measurements are already available from the estimator.</p>
