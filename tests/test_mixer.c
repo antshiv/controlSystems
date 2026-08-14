@@ -48,7 +48,7 @@ static void verify_match(const cs_mixer_t* mixer,
                          const cs_actuator_command_t* requested,
                          const double* omega) {
     cs_actuator_command_t actual;
-    cs_mixer_eval(mixer, omega, &actual);
+    assert(cs_mixer_eval_checked(mixer, omega, &actual) == 0);
 
     assert(nearly_equal(actual.collective_thrust,
                         requested->collective_thrust,
@@ -112,6 +112,16 @@ int main(void) {
     rotors[2].direction = 0.0;
     assert(cs_mixer_init(&mixer, rotors, 4) == -2);
     assert(mixer.rotor_count == 0);
+
+    build_plus_quad(rotors);
+    assert(cs_mixer_init(&mixer, rotors, 4) == 0);
+    omega[0] = NAN;
+    memset(&cmd, 0, sizeof(cmd));
+    assert(cs_mixer_eval_checked(&mixer, omega, &cmd) == -2);
+    assert(cmd.collective_thrust == 0.0);
+    for (int i = 0; i < 3; ++i) {
+        assert(cmd.body_torque[i] == 0.0);
+    }
 
     printf("PASS: mixer basic tests\n");
     return 0;

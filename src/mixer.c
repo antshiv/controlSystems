@@ -17,7 +17,7 @@ static void vec_cross(const double a[3], const double b[3], double out[3]) {
     out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-static int invert_4x4(const double in[4][4], double out[4][4]) {
+static int invert_4x4(double in[4][4], double out[4][4]) {
     double a[4][8];
     for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 4; ++j) {
@@ -198,13 +198,30 @@ int cs_mixer_mix(const cs_mixer_t* mixer,
 void cs_mixer_eval(const cs_mixer_t* mixer,
                    const double* omega,
                    cs_actuator_command_t* out_command) {
-    if (!mixer || !omega || !out_command) {
-        return;
+    (void)cs_mixer_eval_checked(mixer, omega, out_command);
+}
+
+int cs_mixer_eval_checked(const cs_mixer_t* mixer,
+                          const double* omega,
+                          cs_actuator_command_t* out_command) {
+    if (!out_command) {
+        return -1;
+    }
+    memset(out_command, 0, sizeof(*out_command));
+    if (!mixer || !omega || mixer->rotor_count == 0u ||
+        mixer->rotor_count > CS_MAX_ROTORS) {
+        return -1;
     }
 
     double omega_sq[CS_MAX_ROTORS];
     for (size_t i = 0; i < mixer->rotor_count; ++i) {
+        if (!isfinite(omega[i]) || omega[i] < 0.0) {
+            return -2;
+        }
         omega_sq[i] = omega[i] * omega[i];
+        if (!isfinite(omega_sq[i])) {
+            return -2;
+        }
     }
 
     double results[4] = {0.0, 0.0, 0.0, 0.0};
@@ -220,4 +237,5 @@ void cs_mixer_eval(const cs_mixer_t* mixer,
     out_command->body_torque[1] = results[1];
     out_command->body_torque[2] = results[2];
     out_command->collective_thrust = results[3];
+    return 0;
 }
