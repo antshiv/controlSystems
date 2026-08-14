@@ -20,8 +20,6 @@ else()
     set(HAVE_ATTITUDE 0)
 endif()
 
-include_directories(include)
-
 set(CS_SOURCES
     src/pid.c
     src/mixer.c
@@ -29,6 +27,9 @@ set(CS_SOURCES
 )
 
 add_library(control_systems STATIC ${CS_SOURCES})
+target_include_directories(control_systems PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
 if(HAVE_ATTITUDE)
     target_link_libraries(control_systems PUBLIC attitude)
