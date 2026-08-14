@@ -1,5 +1,6 @@
 #include "mixer.h"
 
+#include <float.h>
 #include <math.h>
 #include <string.h>
 
@@ -19,12 +20,20 @@ static void vec_cross(const double a[3], const double b[3], double out[3]) {
 
 static int invert_4x4(double in[4][4], double out[4][4]) {
     double a[4][8];
+    double matrix_scale = 0.0;
     for (int i = 0; i < 4; ++i) {
         for (int j = 0; j < 4; ++j) {
             a[i][j] = in[i][j];
             a[i][j + 4] = (i == j) ? 1.0 : 0.0;
+            if (fabs(in[i][j]) > matrix_scale) {
+                matrix_scale = fabs(in[i][j]);
+            }
         }
     }
+    if (!isfinite(matrix_scale) || matrix_scale == 0.0) {
+        return 0;
+    }
+    const double pivot_tolerance = 64.0 * DBL_EPSILON * matrix_scale;
 
     for (int i = 0; i < 4; ++i) {
         int pivot_row = i;
@@ -36,7 +45,7 @@ static int invert_4x4(double in[4][4], double out[4][4]) {
                 pivot_row = r;
             }
         }
-        if (max_val < 1e-12) {
+        if (!isfinite(max_val) || max_val <= pivot_tolerance) {
             return 0;
         }
         if (pivot_row != i) {

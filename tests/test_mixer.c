@@ -61,6 +61,25 @@ static void verify_match(const cs_mixer_t* mixer,
     }
 }
 
+static void test_physical_scale_coefficients(void) {
+    cs_rotor_config_t rotors[4];
+    build_plus_quad(rotors);
+    for (int i = 0; i < 4; ++i) {
+        rotors[i].thrust_coeff = 1.0e-5;
+        rotors[i].torque_coeff = 2.0e-7;
+    }
+
+    cs_mixer_t mixer;
+    assert(cs_mixer_init(&mixer, rotors, 4) == 0);
+    const cs_actuator_command_t hover = {
+        .body_torque = {0.01, -0.008, 0.002},
+        .collective_thrust = 14.715,
+    };
+    double omega[CS_MAX_ROTORS] = {0.0};
+    assert(cs_mixer_mix(&mixer, &hover, omega) == 0);
+    verify_match(&mixer, &hover, omega);
+}
+
 int main(void) {
     cs_rotor_config_t rotors[4];
     build_plus_quad(rotors);
@@ -122,6 +141,8 @@ int main(void) {
     for (int i = 0; i < 3; ++i) {
         assert(cmd.body_torque[i] == 0.0);
     }
+
+    test_physical_scale_coefficients();
 
     printf("PASS: mixer basic tests\n");
     return 0;
