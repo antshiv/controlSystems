@@ -28,10 +28,11 @@ typedef struct {
 
 typedef struct {
     cs_pid_controller_t axes[3]; /* roll, pitch, yaw */
-    double rate_weight;          /* blend between attitude error and rate error */
+    double rate_weight;          /* non-negative scale applied to rate error */
 } cs_attitude_pid_t;
 
 void cs_pid_init(cs_pid_controller_t* pid, const cs_pid_gains_t* gains);
+int cs_pid_init_checked(cs_pid_controller_t* pid, const cs_pid_gains_t* gains);
 void cs_pid_reset(cs_pid_controller_t* pid);
 double cs_pid_update(cs_pid_controller_t* pid, double error, double error_rate, double dt);
 
@@ -44,6 +45,9 @@ int cs_pid_update_checked(cs_pid_controller_t* pid,
 void cs_attitude_pid_init(cs_attitude_pid_t* ctrl,
                           const cs_pid_gains_t gains[3],
                           double rate_weight);
+int cs_attitude_pid_init_checked(cs_attitude_pid_t* ctrl,
+                                 const cs_pid_gains_t gains[3],
+                                 double rate_weight);
 
 void cs_attitude_pid_reset(cs_attitude_pid_t* ctrl);
 

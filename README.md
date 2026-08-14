@@ -1,87 +1,81 @@
-# C-ControlSystem (Control Systems Library in C) 
+# Control Systems
 
-This library provides a modular framework for implementing various control strategies for drones, including:
-- PID Control
-- Model Predictive Control (MPC)
-- Linear Quadratic Regulator (LQR)
-- Robust Control (H-Infinity)
+`controlSystems` is a C numerical library for attitude PID control and
+multirotor control allocation. It consumes explicit state and setpoint values;
+state estimation, sensor drivers, actuator protocols, RTOS integration, and
+airframe policy belong to integration repositories.
 
-## Features
-- Modular design for easy extension.
-- Simulation-ready components.
-- Integration with custom drone models.
+## Validated Surface
 
-## Folder Structure
-- `include/`: Header files.
-- `src/`: Source files for control algorithms and utilities.
-- `tests/`: Unit tests for each module.
-- `examples/`: Example applications demonstrating library usage.
-- `doc/`: Design notes and module primers (e.g. mixers).
+- Discrete parallel PID using externally supplied error and error rate.
+- Explicit integration timestep, integral clamp, and output clamp.
+- Three-axis quaternion attitude-error PID.
+- Rotor geometry to body-wrench allocation for up to eight rotors.
+- Pseudoinverse mixing and forward wrench evaluation.
+- Checked APIs that reject invalid gains, state, geometry, timing, and speeds.
+- Independent GNU Octave parity for PID recurrence and plus-quad allocation.
+- Deterministic heap-free fixtures suitable for host and embedded integration.
 
-## Getting Started
-1. Clone the repository and pull submodules:
-   ```bash
-   git clone https://github.com/antshiv/controlSystems.git
-   cd control_systems
-   git submodule update --init --recursive
-   ```
-2. Build the library:
-   ```bash
-   mkdir build && cd build
-   cmake ..
-   make
-   ```
-3. Build and run the attitude-hold example:
-   ```bash
-   cmake --build build --target attitude_hold_example
-   ./attitude_hold_example
-   ```
+The repository does not currently implement accepted LQR, MPC, or H-infinity
+controllers. Empty historical source placeholders are excluded from the
+default library and are not advertised as capabilities.
 
-4. (Optional) Run tests:
-   ```bash
-   ctest --output-on-failure
-   ```
+## Build And Test
+
+```bash
+git clone --recursive https://github.com/antshiv/controlSystems.git
+cd controlSystems
+cmake -S . -B build \
+  -DCS_BUILD_TESTS=ON \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_FLAGS="-Wall -Wextra -Wpedantic -Werror"
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Debug is intentional for the strict test build because inherited tests use C
+assertions that must not be compiled out. Octave parity is enabled
+automatically when `octave` is available; the C library does not depend on it.
+
+## Numerical Contract
+
+The accepted scalar controller is:
+
+```text
+I[k] = clamp(I[k-1] + Ki * error[k] * dt)
+u[k] = clamp(Kp * error[k] + I[k] + Kd * error_rate[k])
+```
+
+`error_rate` is supplied by the caller. The implementation does not estimate a
+derivative from `prev_error`. In attitude control, quaternion orientation error
+and scaled angular-rate error feed the three PID axes.
+
+The mixer constructs an allocation matrix from rotor position, thrust axis,
+spin direction, thrust coefficient, and reaction-torque coefficient. It maps
+the requested body wrench into squared rotor speeds through a pseudoinverse.
+
+## Known Boundary
+
+Negative squared-speed requests are currently clipped to zero. The resulting
+motor command may therefore no longer reproduce an infeasible requested
+wrench. Constrained allocation, motor limits, prioritization, and desaturation
+must be implemented and independently validated before flight use.
+
+## Documentation
+
+- [Compiled documentation site](https://antshiv.github.io/controlSystems/)
+- [Control architecture](https://antshiv.github.io/controlSystems/architecture.html)
+- [Numerical validation](https://antshiv.github.io/controlSystems/validation.html)
+- [Generated C API](https://antshiv.github.io/controlSystems/api.html)
 
 ## Dependencies
-- C
-- CMake 3.10+
-- Optional: [GNU Scientific Library (GSL)](https://www.gnu.org/software/gsl/) for advanced numerical computations.
 
-### External libraries
+- [attitudeMathLibrary](https://github.com/antshiv/attitudeMathLibrary), pinned
+  as a Git submodule.
+- CMake 3.15 or newer.
+- A C99 compiler and the standard C math library.
 
-This project expects external components to be checked out under `external/` as git submodules. For example:
+## License
 
-```
-controlSystems/
-├── external/
-│   └── attitudeMathLibrary/   # git submodule add https://github.com/antshiv/attitudeMathLibrary.git
-```
-
-The control build pulls headers/sources from `external/attitudeMathLibrary`. After cloning, always run:
-
-```bash
-git submodule update --init --recursive
-```
-
-The same pattern should be followed when integrating the state estimation or dynamics libraries—add them under `external/` and propagate include/link directives in CMake.
-
-## Contributing
-Feel free to contribute by creating a pull request or opening an issue.
-# Hardware-backed validation
-
-The controller and mixer expose checked boundaries that reject non-finite state,
-invalid quaternions, malformed rotor geometry, and invalid time steps without
-partially mutating controller state or leaving stale actuator output.
-
-`control_validation_run()` is a deterministic, heap-free fixture shared by CTest
-and Zephyr. Run it on the W530-connected nRF5340 from the primary laptop:
-
-```bash
-./scripts/validate_zephyr_remote.sh
-```
-
-The script synchronizes source to a temporary W530 directory, builds, flashes,
-captures the stable J-Link serial interface, and requires `CONTROL_VALIDATION PASS`.
-The validation application reserves an 8 KB main stack; the mixer fixture's
-allocation and inversion matrices exceeded Zephyr's earlier 2 KB test stack and
-caused a reset before any result could be reported.
+The repository does not currently contain a license file. Until one is added,
+no open-source permission should be inferred from this source being public.

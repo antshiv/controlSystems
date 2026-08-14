@@ -38,7 +38,9 @@ uint32_t control_validation_attitude(void) {
         {1.0, 0.0, 0.5, 10.0, 10.0}
     };
     cs_attitude_pid_t controller;
-    cs_attitude_pid_init(&controller, gains, 1.0);
+    if (!cs_attitude_pid_init_checked(&controller, gains, 1.0)) {
+        return CONTROL_VALIDATION_ATTITUDE;
+    }
 
     cs_state_t state = {
         .quaternion = {1.0, 0.0, 0.0, 0.0},
@@ -91,8 +93,8 @@ uint32_t control_validation_mixer(void) {
     if (cs_mixer_mix(&mixer, &requested, omega) != 0) {
         failures |= CONTROL_VALIDATION_MIXER_ROUND_TRIP;
     } else {
-        cs_mixer_eval(&mixer, omega, &actual);
-        if (!close_to(actual.collective_thrust, requested.collective_thrust, 1e-12)) {
+        if (cs_mixer_eval_checked(&mixer, omega, &actual) != 0 ||
+            !close_to(actual.collective_thrust, requested.collective_thrust, 1e-12)) {
             failures |= CONTROL_VALIDATION_MIXER_ROUND_TRIP;
         }
         for (int axis = 0; axis < 3; ++axis) {

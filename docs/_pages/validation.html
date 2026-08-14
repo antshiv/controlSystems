@@ -1,0 +1,17 @@
+<!-- TITLE: Control Validation -->
+<!-- DESCRIPTION: Octave PID and mixer parity, deterministic fixtures, sanitizers, and remaining flight-control evidence gaps. -->
+<!-- NAV: validation -->
+<p class="eyebrow">Independent numerical evidence</p>
+<h1>The C path and the oracle start from the same contract, not the same code.</h1>
+<p class="lead">Trace executables expose controller state and motor outputs. Octave independently advances the PID recurrence and rebuilds the plus-quad allocation matrix and pseudoinverse.</p>
+<div class="grid">
+  <article class="card"><h3>PID trajectory</h3><p>Changing error, rate error, and timestep exercise integration plus integral and output saturation.</p></article>
+  <article class="card"><h3>Mixer trajectory</h3><p>Collective, roll, pitch, and yaw requests compare all four rotor speeds against an independent pseudoinverse.</p></article>
+  <article class="card"><h3>Failure contracts</h3><p>Invalid gains, quaternions, geometry, timestep, and motor speed fail without stale output or partial controller updates.</p></article>
+  <article class="card"><h3>Memory safety</h3><p>ASan and UBSan run native PID, mixer, and deterministic control fixtures separately from interpreter processes.</p></article>
+</div>
+<pre><code>cmake -S . -B build -DCS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_FLAGS="-Wall -Wextra -Wpedantic -Werror"
+cmake --build build
+ctest --test-dir build --output-on-failure</code></pre>
+<div class="warning">Oracle parity proves the implemented recurrence and unconstrained allocation. It does not prove closed-loop stability for an aircraft, correct gains, actuator bandwidth, robustness to delay, or safe behavior under saturation.</div>

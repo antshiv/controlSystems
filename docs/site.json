@@ -1,0 +1,13 @@
+{
+  "project_name": "controlSystems",
+  "project_mark": "CS",
+  "tagline": "PID control and rotor allocation in C",
+  "site_url": "https://antshiv.github.io/controlSystems",
+  "repository_url": "https://github.com/antshiv/controlSystems",
+  "navigation": [
+    ["Home", "index.html", "home"],
+    ["Architecture", "architecture.html", "architecture"],
+    ["Validation", "validation.html", "validation"],
+    ["C API", "api.html", "api"]
+  ]
+}

@@ -38,6 +38,10 @@ void cs_mixer_eval(const cs_mixer_t* mixer,
                    const double* omega,
                    cs_actuator_command_t* out_command);
 
+int cs_mixer_eval_checked(const cs_mixer_t* mixer,
+                          const double* omega,
+                          cs_actuator_command_t* out_command);
+
 #ifdef __cplusplus
 }
 #endif

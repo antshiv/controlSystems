@@ -51,13 +51,22 @@ static int cs_quaternion_error(const double q_des[4],
 }
 
 void cs_pid_init(cs_pid_controller_t* pid, const cs_pid_gains_t* gains) {
-    if (!pid || !gains) {
-        return;
+    (void)cs_pid_init_checked(pid, gains);
+}
+
+int cs_pid_init_checked(cs_pid_controller_t* pid, const cs_pid_gains_t* gains) {
+    if (!pid || !gains || !isfinite(gains->kp) || !isfinite(gains->ki) ||
+        !isfinite(gains->kd) || !isfinite(gains->integrator_limit) ||
+        !isfinite(gains->output_limit) || gains->integrator_limit < 0.0 ||
+        gains->output_limit < 0.0) {
+        return 0;
     }
-    pid->gains = *gains;
-    pid->state.integrator = 0.0;
-    pid->state.prev_error = 0.0;
-    pid->state.has_prev = 0;
+    const cs_pid_controller_t initialized = {
+        .gains = *gains,
+        .state = {.integrator = 0.0, .prev_error = 0.0, .has_prev = 0}
+    };
+    *pid = initialized;
+    return 1;
 }
 
 void cs_pid_reset(cs_pid_controller_t* pid) {
@@ -96,6 +105,7 @@ int cs_pid_update_checked(cs_pid_controller_t* pid,
     cs_pid_state_t* s = &pid->state;
     if (!isfinite(g->kp) || !isfinite(g->ki) || !isfinite(g->kd) ||
         !isfinite(g->integrator_limit) || !isfinite(g->output_limit) ||
+        g->integrator_limit < 0.0 || g->output_limit < 0.0 ||
         !isfinite(s->integrator) || !isfinite(s->prev_error)) {
         return 0;
     }
@@ -129,13 +139,24 @@ int cs_pid_update_checked(cs_pid_controller_t* pid,
 void cs_attitude_pid_init(cs_attitude_pid_t* ctrl,
                           const cs_pid_gains_t gains[3],
                           double rate_weight) {
-    if (!ctrl || !gains) {
-        return;
+    (void)cs_attitude_pid_init_checked(ctrl, gains, rate_weight);
+}
+
+int cs_attitude_pid_init_checked(cs_attitude_pid_t* ctrl,
+                                 const cs_pid_gains_t gains[3],
+                                 double rate_weight) {
+    if (!ctrl || !gains || !isfinite(rate_weight) || rate_weight < 0.0) {
+        return 0;
     }
+    cs_attitude_pid_t initialized;
     for (int i = 0; i < 3; ++i) {
-        cs_pid_init(&ctrl->axes[i], &gains[i]);
+        if (!cs_pid_init_checked(&initialized.axes[i], &gains[i])) {
+            return 0;
+        }
     }
-    ctrl->rate_weight = rate_weight;
+    initialized.rate_weight = rate_weight;
+    *ctrl = initialized;
+    return 1;
 }
 
 void cs_attitude_pid_reset(cs_attitude_pid_t* ctrl) {
@@ -165,7 +186,8 @@ int cs_attitude_pid_update_checked(cs_attitude_pid_t* ctrl,
     }
     memset(out_cmd, 0, sizeof(*out_cmd));
     if (ctrl == NULL || setpoint == NULL || state == NULL ||
-        !isfinite(dt) || dt <= 0.0 || !isfinite(ctrl->rate_weight)) {
+        !isfinite(dt) || dt <= 0.0 || !isfinite(ctrl->rate_weight) ||
+        ctrl->rate_weight < 0.0) {
         return 0;
     }
 

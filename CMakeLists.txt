@@ -22,10 +22,6 @@ include_directories(include)
 
 set(CS_SOURCES
     src/pid.c
-    src/lqr.c
-    src/mpc.c
-    src/robust_control.c
-    src/utils.c
     src/mixer.c
     src/validation.c
 )
@@ -55,4 +51,21 @@ if(CS_BUILD_TESTS)
     add_executable(test_control_validation tests/test_control_validation.c)
     target_link_libraries(test_control_validation PRIVATE control_systems m)
     add_test(NAME test_control_validation COMMAND test_control_validation)
+
+    find_program(OCTAVE_EXECUTABLE octave)
+    if(OCTAVE_EXECUTABLE)
+        add_executable(pid_oracle_trace tests/reference/pid_oracle_trace.c)
+        target_link_libraries(pid_oracle_trace PRIVATE control_systems m)
+
+        add_executable(mixer_oracle_trace tests/reference/mixer_oracle_trace.c)
+        target_link_libraries(mixer_oracle_trace PRIVATE control_systems m)
+
+        add_test(
+            NAME test_octave_pid_mixer_parity
+            COMMAND ${OCTAVE_EXECUTABLE} --quiet --no-gui
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/reference/test_octave_control_parity.m
+                    $<TARGET_FILE:pid_oracle_trace>
+                    $<TARGET_FILE:mixer_oracle_trace>
+        )
+    endif()
 endif()

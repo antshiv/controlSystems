@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "pid.h"
 
@@ -16,7 +17,13 @@ int main(void) {
     };
 
     cs_attitude_pid_t controller;
-    cs_attitude_pid_init(&controller, gains, 1.0);
+    assert(cs_attitude_pid_init_checked(&controller, gains, 1.0));
+
+    const cs_attitude_pid_t unchanged = controller;
+    gains[0].output_limit = -1.0;
+    assert(!cs_attitude_pid_init_checked(&controller, gains, 1.0));
+    assert(memcmp(&controller, &unchanged, sizeof(controller)) == 0);
+    gains[0].output_limit = 10.0;
 
     cs_state_t state = {
         .position = {0.0, 0.0, 0.0},

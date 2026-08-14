@@ -1,0 +1,15 @@
+<!-- TITLE: Control Systems In C -->
+<!-- DESCRIPTION: Oracle-validated attitude PID control and multirotor allocation with explicit limits. -->
+<!-- NAV: home -->
+<p class="eyebrow">Control mathematics · C ABI · Octave oracle</p>
+<h1>From orientation error to rotor speed, with the limits visible.</h1>
+<p class="lead">This library currently does two jobs: turn attitude and rate error into requested body torque, then map body torque and collective thrust into rotor speeds. Each accepted equation has deterministic C fixtures and an independent Octave replay.</p>
+<div class="actions"><a class="button" href="validation.html">Inspect the oracle</a><a class="button secondary" href="architecture.html">Follow the control path</a></div>
+<div class="pipeline"><span>attitude + rate error</span><b>→</b><span>three-axis PID</span><b>→</b><span>body wrench</span><b>→</b><span>rotor allocation</span></div>
+<h2>Accepted today</h2>
+<div class="grid">
+  <article class="card"><span class="status">Validated</span><h3>Parallel PID</h3><p>Explicit timestep, caller-supplied error rate, integrator state, integral clamp, and output clamp.</p></article>
+  <article class="card"><span class="status">Validated</span><h3>Attitude control</h3><p>Current-to-target quaternion error plus body-rate error drives independent roll, pitch, and yaw axes.</p></article>
+  <article class="card"><span class="status">Validated</span><h3>Rotor mixer</h3><p>Geometry-derived allocation, pseudoinverse mixing, and forward reconstruction for valid commands.</p></article>
+</div>
+<div class="warning"><strong>Not implemented:</strong> LQR, MPC, and H-infinity. <strong>Not solved:</strong> constrained allocation and desaturation when requested wrench requires a negative or excessive squared rotor speed.</div>
